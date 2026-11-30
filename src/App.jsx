@@ -45,6 +45,7 @@ import GisPage from './components/gis/GisPage'
 import { useCart } from './cart'
 import { useSiteMotion } from './motion'
 import { CSV_PRODUCTS } from './data/catalog'
+import { NOT_FOUND_SEO, seoForPath } from './seo'
 import './App.css'
 import './design-consistency.css'
 import './theme-fixes.css'
@@ -1788,90 +1789,62 @@ function shopCategoryPath(category) {
   return category === 'all' ? '/shop/' : `/product-category/${category}/`
 }
 
-const SITE_TITLE = 'C.C.S'
-
-function seoForRoute(route, lang) {
-  const suffix = ' | C.C.S Albania'
-  const baseDescription =
-    'C.C.S provides technology, IT solutions, infrastructure, cybersecurity, GIS, support, and product sales for the Albanian information technology market.'
-
-  if (route.path === '/') {
-    return {
-      title: lang === 'al' ? 'C.C.S Albania | Zgjidhje IT dhe infrastrukture' : 'C.C.S Albania | Enterprise IT Systems Integrator',
-      description:
-        lang === 'al'
-          ? 'C.C.S ofron IT, siguri, infrastrukture, GIS, suport teknik dhe produkte teknologjie per tregun shqiptar.'
-          : baseDescription,
-    }
+// Writes the page's title, description, canonical URL and robots rule into <head>.
+// The pre-rendered HTML (scripts/prerender.mjs) already carries the same tags; this keeps them right
+// when visitors move between pages inside the app.
+function setHeadTag(selector, create, attr, value) {
+  let element = document.head.querySelector(selector)
+  if (value == null || value === '') {
+    element?.remove()
+    return
   }
-
-  if (route.path === '/shop/' || route.path === '/products/') {
-    return {
-      title: `${lang === 'al' ? 'Dyqani C.C.S' : 'C.C.S Shop'}${suffix}`,
-      description:
-        lang === 'al'
-          ? 'Shfletoni produkte hardware dhe software te ofruara nga C.C.S.'
-          : 'Browse C.C.S hardware and software products with product search, filters, and inquiry options.',
-    }
+  if (!element) {
+    element = create()
+    document.head.appendChild(element)
   }
+  element.setAttribute(attr, value)
+}
 
-  if (route.path === '/cisco/') {
-    return {
-      title: `Cisco Solutions${suffix}`,
-      description: 'Cisco syndicated solution content with C.C.S implementation and support context.',
-    }
-  }
+function metaTag(key, value, keyAttr = 'name') {
+  setHeadTag(
+    `meta[${keyAttr}="${key}"]`,
+    () => {
+      const meta = document.createElement('meta')
+      meta.setAttribute(keyAttr, key)
+      return meta
+    },
+    'content',
+    value,
+  )
+}
 
-  if (route.path === '/fortinet/') {
-    return {
-      title: `Fortinet Solutions${suffix}`,
-      description: 'Fortinet syndicated security content with C.C.S implementation and support context.',
-    }
-  }
+function applyHead(seo) {
+  document.title = seo.title
+  metaTag('description', seo.description)
+  metaTag('robots', seo.noindex ? 'noindex, follow' : null)
+  setHeadTag(
+    'link[rel="canonical"]',
+    () => {
+      const link = document.createElement('link')
+      link.rel = 'canonical'
+      return link
+    },
+    'href',
+    seo.noindex ? null : seo.canonical,
+  )
+  metaTag('og:title', seo.title, 'property')
+  metaTag('og:description', seo.description, 'property')
+  metaTag('og:url', seo.noindex ? null : seo.canonical, 'property')
+  metaTag('og:image', seo.image || null, 'property')
+}
 
-  if (route.path === '/products-hp/') {
-    return {
-      title: `HP Business Solutions${suffix}`,
-      description: 'HP Brand Showcase content with C.C.S product selection, setup, and support context.',
-    }
-  }
-
-  if (route.path === '/hp-poly/') {
-    return {
-      title: `HP Poly Solutions${suffix}`,
-      description: 'HP Poly showcase content with C.C.S collaboration product support context.',
-    }
-  }
-
-  if (PAGE_DATA[route.path]) {
-    const data = PAGE_DATA[route.path]
-    return {
-      title: `${titleFor(data, lang)}${suffix}`,
-      description: lang === 'al' && data.alIntro ? data.alIntro : data.intro,
-    }
-  }
-
-  if (route.path === '/gis/') {
-    return {
-      title: `${lang === 'al' ? 'Shërbime GIS' : 'GIS Services'}${suffix}`,
-      description:
-        lang === 'al'
-          ? 'Menaxhim i të dhënave hapësinore, analiza dhe raportim GIS, shërbime hartash (WMS/WFS) dhe zhvillim WebGIS nga C.C.S.'
-          : 'Spatial data management, GIS analysis and reporting, map and data services (WMS/WFS) and WebGIS development from C.C.S.',
-    }
-  }
-
-  if (route.path === '/case-studies/') {
-    return {
-      title: `${COPY[lang].nav.caseStudies}${suffix}`,
-      description: 'C.C.S case studies across IT infrastructure, cybersecurity, telecom, energy, defense, agriculture, and GIS work.',
-    }
-  }
-
-  return {
-    title: `C.C.S Albania`,
-    description: baseDescription,
-  }
+// For pages that turn out not to exist (unknown URL, missing product). Deferred so it runs after
+// the app-level head update, which React runs after the child's effects.
+function useNotFoundHead() {
+  useEffect(() => {
+    const timer = window.setTimeout(() => applyHead(NOT_FOUND_SEO), 0)
+    return () => window.clearTimeout(timer)
+  })
 }
 
 function AppLink({ to, navigate, children, className = '', onClick, ...props }) {
@@ -1918,12 +1891,14 @@ function App() {
     localStorage.setItem('ccs-language', lang)
   }, [lang])
 
+  const productSlug = route.path.startsWith('/product/') ? route.path.split('/')[2] : null
+  const routeProduct = productSlug ? products.find((item) => item.slug === productSlug) : null
+
   useEffect(() => {
-    const seo = seoForRoute(route, lang)
-    // Every tab shows just the brand name; the per-page description is still set for search engines.
-    document.title = SITE_TITLE
-    document.querySelector('meta[name="description"]')?.setAttribute('content', seo.description)
-  }, [route, lang])
+    // While the product list is still loading, keep the product page's pre-rendered tags.
+    if (productSlug && !routeProduct && productsLoading) return
+    applyHead(seoForPath(route.path, lang, { product: routeProduct }))
+  }, [route, lang, productSlug, routeProduct, productsLoading])
 
   const commerceMode = isCommerceRoute(route.path)
 
@@ -2514,16 +2489,15 @@ function RouteRenderer({
   return <NotFoundPage copy={copy} lang={lang} navigate={navigate} />
 }
 
+function NotFoundHead() {
+  useNotFoundHead()
+  return null
+}
+
 function NotFoundPage({ copy, lang, navigate }) {
   const isAl = lang === 'al'
 
-  // Runs after every render so it always wins over the app-level title update.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      document.title = SITE_TITLE
-    }, 0)
-    return () => window.clearTimeout(timer)
-  })
+  useNotFoundHead()
 
   const shortcuts = [
     [copy.nav.itSolution, '/network-security/'],
@@ -3783,6 +3757,7 @@ function ProductDetailPage({
   if (!resolvedProduct) {
     return (
       <section className="product-detail-page">
+        <NotFoundHead />
         <div className="account-panel">
           <h1>Product not found</h1>
           <p>{copy.common.noProducts}</p>

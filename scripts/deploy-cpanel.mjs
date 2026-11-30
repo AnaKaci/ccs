@@ -33,7 +33,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(ROOT, 'dist-cpanel')
 const MANIFEST = join(ROOT, '.deploy', 'ccs-al-manifest.json')
 const SITE_URL = 'https://ccs.al'
-// Built for GitHub Pages only; not needed on cPanel (the server already routes /gis/ etc. to index.html).
+// Built for GitHub Pages only; not needed on cPanel (pages are pre-rendered and .htaccess handles the rest).
 const SKIP = new Set(['404.html'])
 
 const args = new Set(process.argv.slice(2))
@@ -85,6 +85,8 @@ function build() {
   })
   const index = readFileSync(join(OUT_DIR, 'index.html'), 'utf8')
   if (!/src="\/assets\//.test(index)) fail('Build check failed: index.html does not load scripts from /assets/.')
+  // One HTML file per page (own title, description, canonical) plus sitemap.xml and robots.txt.
+  execSync(`node "${join(ROOT, 'scripts', 'prerender.mjs')}" "${OUT_DIR}"`, { cwd: ROOT, stdio: 'inherit' })
 }
 
 // Fingerprints of what ccs.al serves now (first run only). A missing file comes back as the
@@ -137,8 +139,14 @@ async function preflight(env) {
   return names
 }
 
+const createdDirs = new Set()
+
+// Creates remoteDir and any missing parent folders (e.g. public_html/product/<slug>).
 async function ensureDir(env, remoteDir) {
+  if (createdDirs.has(remoteDir)) return
   const parent = posix.dirname(remoteDir)
+  if (parent !== env.dir && parent.startsWith(`${env.dir}/`)) await ensureDir(env, parent)
+  createdDirs.add(remoteDir)
   const name = posix.basename(remoteDir)
   const query = new URLSearchParams({
     cpanel_jsonapi_user: env.user,
@@ -175,10 +183,12 @@ async function main() {
   const local = Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(OUT_DIR, file)))]))
   const previous = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')).files : await liveFingerprints(files)
 
-  // index.html goes last so the live page only switches once its new files are in place.
+  // Pages go after the files they load, and the home page's index.html goes last, so a live
+  // page never references a file that is not there yet.
+  const uploadRank = (file) => (file === 'index.html' ? 2 : file.endsWith('.html') ? 1 : 0)
   const changed = files
     .filter((file) => previous[file] !== local[file])
-    .sort((a, b) => (a === 'index.html') - (b === 'index.html') || a.localeCompare(b))
+    .sort((a, b) => uploadRank(a) - uploadRank(b) || a.localeCompare(b))
 
   if (!changed.length) {
     log('✔ ccs.al is already up to date. Nothing to upload.')
@@ -204,13 +214,13 @@ async function main() {
   const groups = new Map()
   for (const file of changed) {
     const folder = posix.dirname(file) === '.' ? '' : posix.dirname(file)
-    const key = file === 'index.html' ? '__index__' : folder
+    const key = file === 'index.html' ? '__index__' : `${uploadRank(file)}|${folder}`
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(file)
   }
 
   for (const [key, group] of groups) {
-    const folder = key === '__index__' ? '' : key
+    const folder = key === '__index__' ? '' : key.slice(key.indexOf('|') + 1)
     const remoteDir = folder ? `${env.dir}/${folder}` : env.dir
     if (folder) await ensureDir(env, remoteDir)
     // Small batches keep each request well under upload limits.
