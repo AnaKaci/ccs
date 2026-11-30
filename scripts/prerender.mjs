@@ -113,7 +113,9 @@ function linkList(links) {
 }
 
 function pageBody(seo, extra = '') {
-  return `<main style="max-width:1080px;margin:0 auto;padding:120px 16px 48px;font-family:system-ui,sans-serif">
+  // Text version of the page for crawlers. Visually hidden so visitors never see it flash before
+  // React replaces it (React renders the same content a moment later).
+  return `<main style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0">
 <h1>${escapeHtml(seo.heading)}</h1>
 ${seo.description ? `<p>${escapeHtml(seo.description)}</p>` : ''}
 ${extra}
