@@ -7218,3 +7218,52 @@ body .hp.sol .sol-compare article:hover {
   font-weight: 700;
   line-height: 1;
 }
+
+/* ---------- Home facts strip: square, ruled, no rounded cards ---------- */
+.hp .hp-intro .hp-facts,
+body:not(.dark-mode) .hp .hp-intro .hp-facts {
+  gap: 0;
+  border: 1px solid var(--hp-line);
+  border-top: 3px solid var(--hp-brand, #ef4136);
+  border-radius: 0;
+  background: var(--hp-surface);
+  padding: 0;
+  margin-bottom: clamp(24px, 2.6vw, 36px);
+}
+
+body:not(.dark-mode) .hp .hp-intro .hp-facts {
+  background: #ffffff;
+}
+
+.hp .hp-intro .hp-facts > div,
+.hp .hp-intro .hp-facts > div:first-child,
+body:not(.dark-mode) .hp .hp-intro .hp-facts > div {
+  border: 0;
+  border-left: 1px solid var(--hp-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hp .hp-intro .hp-facts > div:first-child,
+body:not(.dark-mode) .hp .hp-intro .hp-facts > div:first-child {
+  border-left: 0;
+}
+
+.hp .hp-intro .hp-facts svg {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+@media (max-width: 1100px) {
+  .hp .hp-intro .hp-facts > div:nth-child(3),
+  body:not(.dark-mode) .hp .hp-intro .hp-facts > div:nth-child(3) {
+    border-left: 0;
+  }
+
+  .hp .hp-intro .hp-facts > div:nth-child(n + 3),
+  body:not(.dark-mode) .hp .hp-intro .hp-facts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--hp-line);
+  }
+}
