@@ -6,6 +6,8 @@ import {
   Building2,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Award,
   CalendarCheck,
   Clock,
@@ -3698,6 +3700,7 @@ function ProductDetailPage({
   const [remoteLoading, setRemoteLoading] = useState(false)
   const resolvedProduct = product || remoteProduct
   const [activeImage, setActiveImage] = useState(0)
+  const touchStartX = useRef(null)
   const [selectedVariantId, setSelectedVariantId] = useState(null)
   const variants = resolvedProduct?.variants || []
   const selectedVariant = variants.find((variant) => variant.id === selectedVariantId) || variants[0] || null
@@ -3793,6 +3796,9 @@ function ProductDetailPage({
     .sort((x, y) => Number(y.category === resolvedProduct.category) - Number(x.category === resolvedProduct.category))
     .slice(0, 5)
   const mainImage = gallery[activeImage] || selectedVariant?.image || resolvedProduct.image
+  const hasMultipleImages = gallery.length > 1
+  const showImage = (step) =>
+    setActiveImage((current) => (current + step + gallery.length) % gallery.length)
 
   return (
     <div className="hp pd">
@@ -3814,8 +3820,49 @@ function ProductDetailPage({
 
         <div className="pd-top">
           <div className="pd-gallery">
-            <div className="pd-gallery__main">
+            <div
+              className="pd-gallery__main"
+              tabIndex={hasMultipleImages ? 0 : undefined}
+              aria-roledescription={hasMultipleImages ? 'carousel' : undefined}
+              onKeyDown={(event) => {
+                if (!hasMultipleImages) return
+                if (event.key === 'ArrowLeft') showImage(-1)
+                if (event.key === 'ArrowRight') showImage(1)
+              }}
+              onTouchStart={(event) => {
+                touchStartX.current = event.touches[0].clientX
+              }}
+              onTouchEnd={(event) => {
+                if (!hasMultipleImages || touchStartX.current === null) return
+                const deltaX = event.changedTouches[0].clientX - touchStartX.current
+                touchStartX.current = null
+                if (Math.abs(deltaX) > 40) showImage(deltaX < 0 ? 1 : -1)
+              }}
+            >
               <img src={mainImage} alt={resolvedProduct.name} />
+              {hasMultipleImages && (
+                <>
+                  <button
+                    type="button"
+                    className="pd-gallery__arrow pd-gallery__arrow--prev"
+                    onClick={() => showImage(-1)}
+                    aria-label={isAl ? 'Imazhi i mëparshëm' : 'Previous image'}
+                  >
+                    <ChevronLeft size={22} />
+                  </button>
+                  <button
+                    type="button"
+                    className="pd-gallery__arrow pd-gallery__arrow--next"
+                    onClick={() => showImage(1)}
+                    aria-label={isAl ? 'Imazhi tjetër' : 'Next image'}
+                  >
+                    <ChevronRight size={22} />
+                  </button>
+                  <span className="pd-gallery__count" aria-live="polite">
+                    {activeImage + 1} / {gallery.length}
+                  </span>
+                </>
+              )}
             </div>
             {gallery.length > 1 && (
               <div className="pd-gallery__thumbs" role="list">
