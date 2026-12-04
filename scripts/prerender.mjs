@@ -128,7 +128,7 @@ function headTags(seo, jsonLd) {
     seo.canonical ? `<link rel="canonical" href="${escapeHtml(seo.canonical)}" />` : '',
     seo.noindex ? '<meta name="robots" content="noindex, follow" />' : '',
     `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
-    `<meta property="og:type" content="${jsonLd?.['@type'] === 'Product' ? 'product' : 'website'}" />`,
+    `<meta property="og:type" content="${seo.canonical?.includes('/product/') ? 'product' : 'website'}" />`,
     `<meta property="og:title" content="${escapeHtml(seo.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(seo.description)}" />`,
     seo.canonical ? `<meta property="og:url" content="${escapeHtml(seo.canonical)}" />` : '',
@@ -153,6 +153,19 @@ function writePage(path, html) {
 }
 
 function productJsonLd(product, seo) {
+  // Google rejects Product markup that has no offers, review or aggregateRating, and we have no
+  // reviews. Price-on-request products therefore get breadcrumbs instead of Product markup.
+  if (!product.price) {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+        { '@type': 'ListItem', position: 2, name: 'Shop', item: `${SITE_URL}/shop/` },
+        { '@type': 'ListItem', position: 3, name: product.name, item: seo.canonical },
+      ],
+    }
+  }
   const data = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -163,14 +176,12 @@ function productJsonLd(product, seo) {
   if (product.image) data.image = product.image
   if (product.sku) data.sku = product.sku
   if (product.brand) data.brand = { '@type': 'Brand', name: product.brand }
-  if (product.price) {
-    data.offers = {
-      '@type': 'Offer',
-      price: product.price,
-      priceCurrency: product.currency,
-      availability: product.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      url: seo.canonical,
-    }
+  data.offers = {
+    '@type': 'Offer',
+    price: product.price,
+    priceCurrency: product.currency,
+    availability: product.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    url: seo.canonical,
   }
   return data
 }
