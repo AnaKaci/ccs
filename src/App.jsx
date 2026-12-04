@@ -47,6 +47,7 @@ import GisPage from './components/gis/GisPage'
 import { useCart } from './cart'
 import { useSiteMotion } from './motion'
 import { CSV_PRODUCTS } from './data/catalog'
+import IMAGE_OVERRIDES from './data/productImageOverrides.json'
 import { NOT_FOUND_SEO, seoForPath } from './seo'
 import './App.css'
 import './design-consistency.css'
@@ -1005,12 +1006,15 @@ function cleanAttributeValue(value = '') {
   return stripHtml(String(value)).replace(/^["'\s]+|["'\s]+$/g, '')
 }
 
+// Sharper copies of some store photos ship with the site (see scripts/product-images.py).
+const betterImage = (src) => IMAGE_OVERRIDES[src] || src
+
 function normalizeStoreVariation(variation, parent, entry, attributeName) {
   const prices = variation.prices || {}
   const price = storeAmount(prices, prices.price)
   const regularPrice = storeAmount(prices, prices.regular_price)
   const attributeValue = cleanAttributeValue(entry?.attributes?.[0]?.value || variation.variation || '')
-  const images = (variation.images || []).map((image) => image.src).filter(Boolean)
+  const images = (variation.images || []).map((image) => betterImage(image.src)).filter(Boolean)
   const ownImages = images.length && images[0] !== parent.image ? images : []
 
   return {
@@ -1046,7 +1050,7 @@ function normalizeStoreProduct(item, variations = []) {
       ? null
       : storeAmount(prices, isVariable ? prices.price_range?.min_amount ?? prices.price : prices.price)
   const regularPrice = kind === 'software' ? null : storeAmount(prices, prices.regular_price)
-  const images = (item.images || []).map((image) => image.src).filter(Boolean)
+  const images = (item.images || []).map((image) => betterImage(image.src)).filter(Boolean)
   const image = images[0] || ASSETS.favicon
   const inStock = item.is_in_stock !== false
   const variationAttribute = (item.attributes || []).find((attribute) => attribute.has_variations)

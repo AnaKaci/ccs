@@ -31,6 +31,10 @@ const { SITE_URL, SITE_NAME, STATIC_PAGES, SHOP_CATEGORY_SEO, seoForPath, produc
 
 const STORE_PRODUCTS = `${SITE_URL}/wp-json/wc/store/v1/products`
 
+// Sharper copies of some store photos ship with the site (see scripts/product-images.py).
+const IMAGE_OVERRIDES = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'productImageOverrides.json'), 'utf8'))
+const betterImage = (src) => (IMAGE_OVERRIDES[src] ? absoluteUrl(IMAGE_OVERRIDES[src]) : src)
+
 const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -58,7 +62,7 @@ async function fetchLiveProducts() {
         name: plainText(item.name),
         brand: plainText(item.brands?.[0]?.name || ''),
         description: plainText(item.short_description) || plainText(item.description),
-        image: item.images?.[0]?.src || '',
+        image: betterImage(item.images?.[0]?.src || ''),
         price: amount > 0 ? amount : 0,
         currency: item.prices?.currency_code || 'ALL',
         inStock: item.is_in_stock !== false,
@@ -83,7 +87,7 @@ async function loadProducts() {
     name: plainText(item.name),
     brand: plainText(item.brand),
     description: plainText(item.description),
-    image: item.image || '',
+    image: betterImage(item.image || ''),
     price: Number(item.price) || 0,
     currency: 'ALL',
     inStock: item.inStock !== false,
